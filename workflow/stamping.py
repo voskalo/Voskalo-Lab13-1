@@ -48,7 +48,7 @@ class Task(ABC):
 
 
 class Signature(Task):
-    """One task call: ``Signature(add, 2, 3).apply() == 5``. TODO: implement stamp."""
+    """One task call: ``Signature(add, 2, 3).apply() == 5``."""
 
     def __init__(self, func: Callable[..., Any], *args: Any, **kwargs: Any):
         super().__init__()
@@ -61,7 +61,7 @@ class Signature(Task):
         return self.func.__name__
 
     def stamp(self, visitor: StampingVisitor) -> None:
-        raise NotImplementedError
+        self._apply_stamps(visitor.on_signature(self))
 
     def apply(self) -> Any:
         return self.func(*self.args, **self.kwargs)
@@ -78,7 +78,6 @@ class Group(Task):
 
     apply() first stamps the whole tree with GroupIdStampingVisitor(self.id) (unless an outer group
     already did), then runs the tasks and returns their results as a list.
-    TODO: implement stamp (visit the group, then each task, then on_group_end), apply, __iter__, __len__.
     """
 
     def __init__(self, *tasks: Task):
@@ -87,9 +86,13 @@ class Group(Task):
         self.tasks: list[Task] = list(tasks)
 
     def stamp(self, visitor: StampingVisitor) -> None:
-        raise NotImplementedError
+        self._apply_stamps(visitor.on_group_start(self))
+        for task in self.tasks:
+            task.stamp(visitor)
+        visitor.on_group_end(self)
 
     def apply(self) -> list[Any]:
+        self.stamp(GroupIdStampingVisitor(self.id))
         return self._run()
 
     def _run(self) -> list[Any]:
@@ -105,13 +108,16 @@ class Group(Task):
 
 
 class GroupIdStampingVisitor(StampingVisitor):
-    """Stamps ``{"group_id": ...}`` on the group and on every task inside it. TODO: implement."""
+    """Stamps ``{"group_id": ...}`` on the group and on every task inside it."""
 
     def __init__(self, group_id: str):
         self.group_id = group_id
 
+    def on_group_start(self, group: Group) -> dict[str, Any]:
+        return {"group_id": self.group_id}
+
     def on_signature(self, signature: Signature) -> dict[str, Any]:
-        raise NotImplementedError
+        return {"group_id": self.group_id}
 
 
 class StampsCollector(StampingVisitor):
