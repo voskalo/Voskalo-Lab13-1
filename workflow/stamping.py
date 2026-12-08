@@ -7,6 +7,7 @@ Stamps are kept in the node's ``headers``; the names of stamped headers go to ``
 
 from __future__ import annotations
 
+import uuid
 from abc import ABC, abstractmethod
 from typing import Any, Callable, Iterator
 
@@ -47,7 +48,7 @@ class Task(ABC):
 
 
 class Signature(Task):
-    """One task call: ``Signature(add, 2, 3).apply() == 5``. TODO: implement stamp, apply, __iter__."""
+    """One task call: ``Signature(add, 2, 3).apply() == 5``. TODO: implement stamp."""
 
     def __init__(self, func: Callable[..., Any], *args: Any, **kwargs: Any):
         super().__init__()
@@ -63,10 +64,10 @@ class Signature(Task):
         raise NotImplementedError
 
     def apply(self) -> Any:
-        raise NotImplementedError
+        return self.func(*self.args, **self.kwargs)
 
     def __iter__(self) -> Iterator[Signature]:
-        raise NotImplementedError
+        yield self
 
     def __repr__(self) -> str:
         return f"{self.name}{self.args}"
@@ -82,19 +83,25 @@ class Group(Task):
 
     def __init__(self, *tasks: Task):
         super().__init__()
-        raise NotImplementedError
+        self.id = str(uuid.uuid4())
+        self.tasks: list[Task] = list(tasks)
 
     def stamp(self, visitor: StampingVisitor) -> None:
         raise NotImplementedError
 
     def apply(self) -> list[Any]:
-        raise NotImplementedError
+        return self._run()
+
+    def _run(self) -> list[Any]:
+        """Run the tasks in order; a nested group runs without stamping again."""
+        return [task._run() if isinstance(task, Group) else task.apply() for task in self.tasks]
 
     def __iter__(self) -> Iterator[Signature]:
-        raise NotImplementedError
+        for task in self.tasks:
+            yield from task
 
     def __len__(self) -> int:
-        raise NotImplementedError
+        return len(self.tasks)
 
 
 class GroupIdStampingVisitor(StampingVisitor):
